@@ -32,6 +32,24 @@ public static class PaymentEnums
         }
     }
 
+    /// <summary>
+    /// Converte texto -> <see cref="PaymentMethod"/>, lançando se inválido.
+    /// Usado pelo value converter do EF Core (Infrastructure) ao materializar do banco.
+    /// </summary>
+    public static PaymentMethod ParsePaymentMethod(string value) =>
+        TryParsePaymentMethod(value, out PaymentMethod method)
+            ? method
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Método de pagamento inválido.");
+
+    /// <summary>
+    /// Converte texto -> <see cref="Brand"/>, lançando se inválido.
+    /// Usado pelo value converter do EF Core (Infrastructure) ao materializar do banco.
+    /// </summary>
+    public static Brand ParseBrand(string value) =>
+        TryParseBrand(value, out Brand brand)
+            ? brand
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Bandeira inválida.");
+
     /// <summary>Forma canônica de <see cref="PaymentMethod"/> ('credito' | 'debito').</summary>
     public static string ToCanonicalString(this PaymentMethod method) => method switch
     {
