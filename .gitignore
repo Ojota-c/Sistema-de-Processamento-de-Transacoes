@@ -1,0 +1,57 @@
+# ============================================================================
+# .gitignore - Valori.Transactions (.NET 8 / ASP.NET Core)
+# Objetivo: versionar APENAS codigo + scripts SQL (/sql) + README.
+# NAO versionar: artefatos de build, arquivos de usuario/IDE, segredos e
+# o manual interno de agentes (CLAUDE.md).
+# ============================================================================
+
+# --- Manual interno de agentes (nao vai para o repositorio publico) ---------
+CLAUDE.md
+
+# --- Segredos / variaveis de ambiente (NUNCA commitar) ----------------------
+.env
+.env.*
+*.env
+secrets.json
+appsettings.*.local.json
+appsettings.Local.json
+*.pfx
+*.snk
+
+# --- Artefatos de build .NET ------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+project.lock.json
+project.fragment.lock.json
+*.nupkg
+*.snupkg
+
+# --- Resultados de teste / cobertura ----------------------------------------
+[Tt]est[Rr]esults/
+coverage/
+*.coverage
+*.trx
+
+# --- Arquivos de usuario / Visual Studio / Rider / VS Code ------------------
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# --- Logs e temporarios -----------------------------------------------------
+*.log
+*.tmp
+[Tt]emp/
+
+# --- Sistema operacional ----------------------------------------------------
+Thumbs.db
+Desktop.ini
+.DS_Store
