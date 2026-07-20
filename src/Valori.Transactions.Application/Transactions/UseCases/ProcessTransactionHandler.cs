@@ -1,0 +1,92 @@
+using FluentValidation;
+using Microsoft.Extensions.Logging;
+using Valori.Transactions.Application.Abstractions;
+using Valori.Transactions.Application.Common;
+using Valori.Transactions.Application.Transactions.Dtos;
+using Valori.Transactions.Domain.Entities;
+using Valori.Transactions.Domain.Enums;
+using Valori.Transactions.Domain.Services;
+
+namespace Valori.Transactions.Application.Transactions.UseCases;
+
+/// <summary>
+/// Caso de uso: processar uma transação (POST /transactions/process).
+/// Orquestra validação -> merchant -> taxa -> cálculo -> persistência, sem regra de negócio própria
+/// (o cálculo vive no <see cref="NetValueCalculator"/>).
+/// </summary>
+public sealed class ProcessTransactionHandler
+{
+    private readonly IValidator<ProcessTransactionRequest> _validator;
+    private readonly IMerchantRepository _merchants;
+    private readonly IMerchantFeeRepository _fees;
+    private readonly IProcessedTransactionRepository _transactions;
+    private readonly NetValueCalculator _calculator;
+    private readonly ILogger<ProcessTransactionHandler> _logger;
+
+    public ProcessTransactionHandler(
+        IValidator<ProcessTransactionRequest> validator,
+        IMerchantRepository merchants,
+        IMerchantFeeRepository fees,
+        IProcessedTransactionRepository transactions,
+        NetValueCalculator calculator,
+        ILogger<ProcessTransactionHandler> logger)
+    {
+        _validator = validator;
+        _merchants = merchants;
+        _fees = fees;
+        _transactions = transactions;
+        _calculator = calculator;
+        _logger = logger;
+    }
+
+    public async Task<Result<TransactionResponse>> HandleAsync(ProcessTransactionRequest request, CancellationToken ct)
+    {
+        // Validação de entrada (D5/D7). Falha -> ValidationException -> 400 no middleware global (Etapa 6).
+        await _validator.ValidateAndThrowAsync(request, ct);
+
+        // D3: merchant inexistente -> resultado NotFound (a API mapeia 404). Sem exceção de fluxo.
+        Merchant? merchant = await _merchants.GetByMerchantIdAsync(request.MerchantId, ct);
+        if (merchant is null)
+        {
+            _logger.LogWarning("Merchant inexistente: {MerchantId}. Retornando NotFound (404).", request.MerchantId);
+            return Result<TransactionResponse>.MerchantNotFound();
+        }
+
+        // Normaliza método/bandeira para a forma canônica (enum). A validação já garantiu que são válidos.
+        PaymentEnums.TryParsePaymentMethod(request.PaymentMethod, out PaymentMethod method);
+        PaymentEnums.TryParseBrand(request.Brand, out Brand brand);
+
+        // Busca a taxa da combinação; null => sem taxa cadastrada (D2 -> NetValue = 0).
+        decimal? fee = await _fees.GetFeeAsync(request.MerchantId, method, brand, ct);
+        if (fee is null)
+        {
+            _logger.LogInformation(
+                "Taxa não cadastrada para {MerchantId}/{Method}/{Brand}; NetValue será 0 (D2).",
+                request.MerchantId, method, brand);
+        }
+
+        // Cálculo do valor líquido (coração da regra — Domain).
+        int netValue = _calculator.CalculateNetValue(request.Value, fee, merchant.AnticipationFee, request.IsAnticipated);
+
+        var entity = new ProcessedTransaction
+        {
+            Nsu = request.Nsu,
+            MerchantId = request.MerchantId,
+            PaymentDate = request.PaymentDate,
+            PaymentMethod = method,
+            Brand = brand,
+            OriginalValue = request.Value,
+            NetValue = netValue,
+            IsAnticipated = request.IsAnticipated,
+            ProcessedAt = DateTime.UtcNow // D8: definido pela aplicação, em UTC.
+        };
+
+        ProcessedTransaction saved = await _transactions.AddAsync(entity, ct);
+
+        _logger.LogInformation(
+            "Transação processada: Id={Id}, Nsu={Nsu}, Merchant={MerchantId}, Original={Original}, Net={Net}, Antecipada={Anticipated}.",
+            saved.Id, saved.Nsu, saved.MerchantId, saved.OriginalValue, saved.NetValue, saved.IsAnticipated);
+
+        return Result<TransactionResponse>.Success(saved.ToResponse());
+    }
+}
