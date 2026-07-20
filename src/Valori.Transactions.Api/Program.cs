@@ -1,20 +1,27 @@
 using Microsoft.OpenApi.Models;
+using Valori.Transactions.Api.Middleware;
+using Valori.Transactions.Application;
+using Valori.Transactions.Infrastructure;
 
 // ============================================================================
-// Composition Root da API (Etapa 2 - scaffold/boot).
-// Nesta etapa a API sobe "vazia": ainda nao ha controllers nem dependencias
-// de Application/Infrastructure registradas. Esses registros (AddApplication /
-// AddInfrastructure, DbContext, casos de uso, middleware de erros) entram nas
-// etapas seguintes do roadmap. Aqui garantimos apenas: build OK + Swagger no ar.
+// Composition Root da API.
+// Regra de dependência (Clean Architecture): a API só orquestra e injeta;
+// nenhuma regra de negócio vive aqui.
 // ============================================================================
 
 var builder = WebApplication.CreateBuilder(args);
 
-// --- Servicos -------------------------------------------------------------
-// A API e baseada em controllers (TransactionsController chega na Etapa 6).
-builder.Services.AddControllers();
+// --- Serviços -------------------------------------------------------------
+// FluentValidation é a fonte de validação: suprime o [Required] implícito de
+// reference types não-anuláveis para não competir com os validators.
+builder.Services.AddControllers(options =>
+    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
 
-// Swagger / OpenAPI (documentacao interativa da API).
+// Camadas da aplicação.
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+
+// Swagger / OpenAPI.
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -29,7 +36,11 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 // --- Pipeline HTTP --------------------------------------------------------
-// Swagger exposto apenas em ambiente de desenvolvimento.
+// Middleware global de erros bem no início: captura exceções de tudo abaixo dele
+// e responde sempre em ProblemDetails (RFC 7807).
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+// Swagger apenas em Development.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -38,10 +49,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Liveness simples (não depende do banco).
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
 app.MapControllers();
 
 app.Run();
 
-// Torna a classe Program publica para permitir testes de integracao
-// (WebApplicationFactory<Program>) em etapas futuras, se necessario.
+// Torna a classe Program pública para eventuais testes de integração (WebApplicationFactory<Program>).
 public partial class Program { }
