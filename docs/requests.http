@@ -1,0 +1,87 @@
+### ============================================================================
+### Valori - Sistema de Processamento de Transacoes
+### Exemplos de requisicoes (REST Client / VS Code, JetBrains, etc.)
+### Suba a API antes: dotnet run --project src/Valori.Transactions.Api
+### Perfil http padrao -> porta 5043 (ajuste @baseUrl se usar https/porta diferente).
+### ============================================================================
+
+@baseUrl = http://localhost:5043
+
+### Health check (liveness)
+GET {{baseUrl}}/health
+
+### POST feliz -> 201, netValue 9770 (credito/Visa, sem antecipacao)
+POST {{baseUrl}}/transactions/process
+Content-Type: application/json
+
+{
+  "nsu": "NSU001",
+  "merchantId": "M001",
+  "paymentDate": "2026-07-20T10:00:00Z",
+  "paymentMethod": "credito",
+  "brand": "Visa",
+  "value": 10000,
+  "isAnticipated": false
+}
+
+### POST antecipado -> 201, netValue 9620 (credito/Visa, com antecipacao)
+POST {{baseUrl}}/transactions/process
+Content-Type: application/json
+
+{
+  "nsu": "NSU002",
+  "merchantId": "M001",
+  "paymentDate": "2026-07-20T10:00:00Z",
+  "paymentMethod": "credito",
+  "brand": "Visa",
+  "value": 10000,
+  "isAnticipated": true
+}
+
+### POST debito M001 (sem taxa cadastrada, D2) -> 201, netValue 0
+POST {{baseUrl}}/transactions/process
+Content-Type: application/json
+
+{
+  "nsu": "NSU003",
+  "merchantId": "M001",
+  "paymentDate": "2026-07-20T10:00:00Z",
+  "paymentMethod": "debito",
+  "brand": "Visa",
+  "value": 10000,
+  "isAnticipated": false
+}
+
+### POST merchant inexistente M999 -> 404 ProblemDetails (D3)
+POST {{baseUrl}}/transactions/process
+Content-Type: application/json
+
+{
+  "nsu": "NSU004",
+  "merchantId": "M999",
+  "paymentDate": "2026-07-20T10:00:00Z",
+  "paymentMethod": "credito",
+  "brand": "Visa",
+  "value": 10000,
+  "isAnticipated": false
+}
+
+### POST invalido (value=0) -> 400 ValidationProblemDetails (D7)
+POST {{baseUrl}}/transactions/process
+Content-Type: application/json
+
+{
+  "nsu": "NSU005",
+  "merchantId": "M001",
+  "paymentDate": "2026-07-20T10:00:00Z",
+  "paymentMethod": "credito",
+  "brand": "Visa",
+  "value": 0,
+  "isAnticipated": false
+}
+
+### GET todas as transacoes -> 200
+GET {{baseUrl}}/transactions
+
+### GET com filtros (merchantId + nsu, AND) -> 200
+GET {{baseUrl}}/transactions?merchantId=M001&nsu=NSU001
