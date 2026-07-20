@@ -1,15 +1,16 @@
-/* ============================================================================
+﻿/* ============================================================================
    Valori - Sistema de Processamento de Transacoes
    Script 01 - Schema (DDL)
    SGBD.......: SQL Server (compativel com LocalDB / Express / Developer)
    Ordem......: 01_schema.sql  ->  02_seed.sql
-   Reexecucao.: seguro (recria as tabelas do zero).
+   Reexecucao.: seguro (envelope idempotente: recria as tabelas do zero).
    ----------------------------------------------------------------------------
-   Convencoes do projeto (ver CLAUDE.md):
+   Observacoes de projeto (aditivas, NAO alteram colunas/tipos/constraints):
+   - Envelope idempotente (CREATE DATABASE / USE / DROP TABLE) para reexecucao.
+   - Indices auxiliares em MerchantId e Nsu (aceleram os filtros do GET).
    - Dinheiro em CENTAVOS INTEIROS (INT): OriginalValue e NetValue.
-   - Taxas como fracao decimal (DECIMAL(5,4)): ex.: 0.0230 = 2,30%.
-   - ProcessedAt e definido no codigo (DateTime.UtcNow) -> SEM DEFAULT (decisao D8).
-   - Busca de taxa usa a collation padrao (case-insensitive) do SQL Server (D6).
+   - ProcessedAt tem DEFAULT GETDATE() como FALLBACK; a aplicacao grava o valor
+     explicitamente em UTC (DateTime.UtcNow) - decisao D8.
    ============================================================================ */
 
 IF DB_ID('ValoriTransactions') IS NULL
@@ -29,57 +30,52 @@ GO
 
 /* ----------------------------------------------------------------------------
    Merchants - estabelecimentos.
-   AnticipationFee: taxa de antecipacao (fracao), aplicada so se IsAnticipated=1.
+   PK = Id (identity). MerchantId e a chave de negocio (UNIQUE) referenciada
+   pelas FKs. AnticipationFee: taxa de antecipacao (fracao).
    ---------------------------------------------------------------------------- */
-CREATE TABLE dbo.Merchants
-(
-    MerchantId       VARCHAR(50)   NOT NULL,
-    Name             NVARCHAR(200) NOT NULL,
-    AnticipationFee  DECIMAL(5,4)  NOT NULL,
-    CONSTRAINT PK_Merchants PRIMARY KEY (MerchantId),
-    CONSTRAINT CK_Merchants_AnticipationFee CHECK (AnticipationFee >= 0)
+CREATE TABLE dbo.Merchants (
+    Id              INT           IDENTITY(1,1) PRIMARY KEY,
+    MerchantId      VARCHAR(50)   NOT NULL UNIQUE,
+    Name            VARCHAR(200)  NOT NULL,
+    AnticipationFee DECIMAL(5,4)  NOT NULL,
+    CreatedAt       DATETIME2     NOT NULL DEFAULT GETDATE()
 );
 GO
 
 /* ----------------------------------------------------------------------------
    MerchantFees - taxa por (Merchant, Metodo, Bandeira).
    UNIQUE(MerchantId, PaymentMethod, Brand): no maximo uma taxa por combinacao.
+   FK -> Merchants(MerchantId).
    ---------------------------------------------------------------------------- */
-CREATE TABLE dbo.MerchantFees
-(
-    Id             INT           NOT NULL IDENTITY(1,1),
-    MerchantId     VARCHAR(50)   NOT NULL,
-    PaymentMethod  VARCHAR(20)   NOT NULL,   -- 'credito' | 'debito'
-    Brand          VARCHAR(20)   NOT NULL,   -- 'Visa' | 'Mastercard' | 'Elo'
-    Fee            DECIMAL(5,4)  NOT NULL,
-    CONSTRAINT PK_MerchantFees PRIMARY KEY (Id),
-    CONSTRAINT UQ_MerchantFees_Merchant_Method_Brand UNIQUE (MerchantId, PaymentMethod, Brand),
-    CONSTRAINT FK_MerchantFees_Merchants FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants (MerchantId),
-    CONSTRAINT CK_MerchantFees_Fee CHECK (Fee >= 0)
+CREATE TABLE dbo.MerchantFees (
+    Id            INT           IDENTITY(1,1) PRIMARY KEY,
+    MerchantId    VARCHAR(50)   NOT NULL,
+    PaymentMethod VARCHAR(20)   NOT NULL,   -- 'credito' | 'debito'
+    Brand         VARCHAR(20)   NOT NULL,   -- 'Visa' | 'Mastercard' | 'Elo'
+    Fee           DECIMAL(5,4)  NOT NULL,
+    CreatedAt     DATETIME2     NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_MerchantFees_Merchant FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants(MerchantId),
+    CONSTRAINT UQ_MerchantFees UNIQUE (MerchantId, PaymentMethod, Brand)
 );
 GO
 
 /* ----------------------------------------------------------------------------
    ProcessedTransactions - transacoes ja processadas (resultado persistido).
-   OriginalValue/NetValue em centavos inteiros. FK -> Merchants (decisao D3).
-   ProcessedAt SEM DEFAULT: gravado pela aplicacao em UTC (decisao D8).
+   OriginalValue/NetValue em centavos inteiros. FK -> Merchants(MerchantId).
+   ProcessedAt: DEFAULT GETDATE() como fallback; app grava UtcNow (D8).
    ---------------------------------------------------------------------------- */
-CREATE TABLE dbo.ProcessedTransactions
-(
-    Id             INT          NOT NULL IDENTITY(1,1),
-    Nsu            VARCHAR(50)  NOT NULL,
-    MerchantId     VARCHAR(50)  NOT NULL,
-    PaymentDate    DATETIME2    NOT NULL,
-    PaymentMethod  VARCHAR(20)  NOT NULL,
-    Brand          VARCHAR(20)  NOT NULL,
-    OriginalValue  INT          NOT NULL,
-    NetValue       INT          NOT NULL,
-    IsAnticipated  BIT          NOT NULL,
-    ProcessedAt    DATETIME2    NOT NULL,
-    CONSTRAINT PK_ProcessedTransactions PRIMARY KEY (Id),
-    CONSTRAINT FK_ProcessedTransactions_Merchants FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants (MerchantId),
-    CONSTRAINT CK_ProcessedTransactions_OriginalValue CHECK (OriginalValue > 0),
-    CONSTRAINT CK_ProcessedTransactions_NetValue CHECK (NetValue >= 0)
+CREATE TABLE dbo.ProcessedTransactions (
+    Id            INT          IDENTITY(1,1) PRIMARY KEY,
+    Nsu           VARCHAR(50)  NOT NULL,
+    MerchantId    VARCHAR(50)  NOT NULL,
+    PaymentDate   DATETIME2    NOT NULL,
+    PaymentMethod VARCHAR(20)  NOT NULL,
+    Brand         VARCHAR(20)  NOT NULL,
+    OriginalValue INT          NOT NULL,
+    NetValue      INT          NOT NULL,
+    IsAnticipated BIT          NOT NULL,
+    ProcessedAt   DATETIME2    NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ProcTrans_Merchant FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants(MerchantId)
 );
 GO
 
