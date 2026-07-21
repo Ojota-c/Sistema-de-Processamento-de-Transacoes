@@ -68,11 +68,17 @@ public sealed class ProcessTransactionHandler
         // Cálculo do valor líquido (coração da regra — Domain).
         int netValue = _calculator.CalculateNetValue(request.Value, fee, merchant.AnticipationFee, request.IsAnticipated);
 
+        // D9: normaliza a data recebida para UTC antes de persistir. Sem offset (Unspecified),
+        // assume-se UTC; com offset/local, converte para UTC. Nunca desloca um valor Unspecified.
+        DateTime paymentDateUtc = request.PaymentDate.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(request.PaymentDate, DateTimeKind.Utc)
+            : request.PaymentDate.ToUniversalTime();
+
         var entity = new ProcessedTransaction
         {
             Nsu = request.Nsu,
             MerchantId = request.MerchantId,
-            PaymentDate = request.PaymentDate,
+            PaymentDate = paymentDateUtc,
             PaymentMethod = method,
             Brand = brand,
             OriginalValue = request.Value,
