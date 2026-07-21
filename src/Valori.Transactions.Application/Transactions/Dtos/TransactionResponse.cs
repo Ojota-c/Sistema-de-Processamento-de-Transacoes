@@ -7,6 +7,7 @@ namespace Valori.Transactions.Application.Transactions.Dtos;
 /// </summary>
 public sealed record TransactionResponse(
     int Id,
+    Guid PublicId,
     string Nsu,
     string MerchantId,
     DateTime PaymentDate,

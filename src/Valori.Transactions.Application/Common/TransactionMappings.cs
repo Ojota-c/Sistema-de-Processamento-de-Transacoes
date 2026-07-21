@@ -12,6 +12,7 @@ public static class TransactionMappings
     public static TransactionResponse ToResponse(this ProcessedTransaction t) =>
         new(
             Id: t.Id,
+            PublicId: t.PublicId,
             Nsu: t.Nsu,
             MerchantId: t.MerchantId,
             PaymentDate: t.PaymentDate,

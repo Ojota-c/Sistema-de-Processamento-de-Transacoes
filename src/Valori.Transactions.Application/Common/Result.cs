@@ -4,7 +4,8 @@ namespace Valori.Transactions.Application.Common;
 public enum ResultStatus
 {
     Success,
-    MerchantNotFound
+    MerchantNotFound,
+    Conflict
 }
 
 /// <summary>
@@ -28,4 +29,6 @@ public sealed class Result<T>
     public static Result<T> Success(T value) => new(ResultStatus.Success, value);
 
     public static Result<T> MerchantNotFound() => new(ResultStatus.MerchantNotFound, default);
+
+    public static Result<T> Conflict() => new(ResultStatus.Conflict, default);
 }

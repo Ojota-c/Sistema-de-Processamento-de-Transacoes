@@ -189,6 +189,7 @@ Processa uma transação, calcula o valor líquido e persiste o resultado.
 ```json
 {
   "id": 1,
+  "publicId": "123e4567-e89b-12d3-a456-426614174000",
   "nsu": "NSU001",
   "merchantId": "M001",
   "paymentDate": "2026-07-20T10:00:00Z",
@@ -201,7 +202,7 @@ Processa uma transação, calcula o valor líquido e persiste o resultado.
 }
 ```
 
-O header `Location` aponta para a consulta que localiza a transação criada (ex.: `/transactions?merchantId=M001&nsu=NSU001`).
+Cada transação recebe um `publicId` — um identificador público único (UUID) gerado pelo servidor. O header `Location` aponta para a consulta que localiza a transação criada (ex.: `/transactions?merchantId=M001&nsu=NSU001`).
 
 **Status codes:**
 
@@ -210,6 +211,7 @@ O header `Location` aponta para a consulta que localiza a transação criada (ex
 | `201 Created` | Transação processada e persistida. |
 | `400 Bad Request` | Falha de validação (corpo em `ValidationProblemDetails`). |
 | `404 Not Found` | `merchantId` informado não existe (corpo em `ProblemDetails`). |
+| `409 Conflict` | Colisão do identificador público único (UUID) da transação (corpo em `ProblemDetails`). |
 
 ### GET `/transactions`
 
@@ -227,6 +229,7 @@ GET /transactions?merchantId=M001&nsu=NSU001
 [
   {
     "id": 1,
+    "publicId": "123e4567-e89b-12d3-a456-426614174000",
     "nsu": "NSU001",
     "merchantId": "M001",
     "paymentDate": "2026-07-20T10:00:00Z",
@@ -281,7 +284,7 @@ Pontos em que o enunciado deixava margem para interpretação e como foram resol
 | 7 | `value` menor ou igual a zero | **400 Bad Request** — deve ser um inteiro positivo em centavos. |
 | 8 | Momento do processamento (`processedAt`) | Definido pela aplicação como `DateTime.UtcNow` (UTC). O banco mantém um `DEFAULT` apenas como fallback, mas o valor sempre é enviado explicitamente. |
 | 9 | Datas (`paymentDate` / `processedAt`) | Tratadas e armazenadas em **UTC**. Na escrita, `paymentDate` é normalizada para UTC (sem fuso na entrada, assume-se UTC — sem deslocar a hora). Na leitura, as datas voltam marcadas como UTC, garantindo que o JSON seja emitido em **ISO 8601 com sufixo `Z`** de forma consistente em POST e GET. |
-| 10 | NSU duplicado | **Permitido** — o schema não impõe unicidade de `nsu`. Idempotência não é requisito (fica como possível melhoria futura). |
+| 10 | NSU duplicado | **Permitido** — o schema não impõe unicidade de `nsu` (vários NSUs para o mesmo merchant são normais no domínio de pagamentos). A unicidade fica no `publicId`. Idempotência por `nsu` não é requisito. |
 | 11 | GET sem filtros / sem resultados | Sem filtros, retorna todas as transações. Sem resultados, retorna **`200 OK`** com array vazio `[]`. Os filtros `merchantId` e `nsu` combinam com **E lógico (AND)**. |
 
 ---
@@ -298,6 +301,7 @@ dotnet test
 
 ## Observações finais
 
+- **Identificador público (UUID):** cada transação recebe um `publicId` único — um UUID no formato 8-4-4-4-12 (ex.: `123e4567-e89b-12d3-a456-426614174000`), **gerado pelo servidor**. A coluna é `UNIQUE` no banco; uma tentativa (teórica) de duplicar o UUID resulta em **409 Conflict**. O `nsu`, ao contrário, **pode se repetir** — a unicidade é garantida pelo `publicId`, não pelo `nsu`.
 - **Sem autenticação:** conforme o escopo do desafio, a API não exige autenticação.
 - **Dinheiro em centavos:** todos os valores monetários (`value`, `originalValue`, `netValue`) são inteiros em **centavos**; as taxas são frações decimais (ex.: `0.0230` = 2,30%). Cálculos usam `decimal` — nunca `double`/`float`.
 - **Sem segredos no repositório:** o `appsettings.json` contém apenas um default de LocalDB (sem credenciais). Qualquer connection string com usuário/senha deve ser fornecida via User Secrets ou variável de ambiente.

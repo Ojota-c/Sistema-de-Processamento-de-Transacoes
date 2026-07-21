@@ -76,6 +76,7 @@ public sealed class ProcessTransactionHandler
 
         var entity = new ProcessedTransaction
         {
+            PublicId = Guid.NewGuid(), // identificador público único gerado pelo servidor
             Nsu = request.Nsu,
             MerchantId = request.MerchantId,
             PaymentDate = paymentDateUtc,
@@ -87,11 +88,23 @@ public sealed class ProcessTransactionHandler
             ProcessedAt = DateTime.UtcNow // D8: definido pela aplicação, em UTC.
         };
 
-        ProcessedTransaction saved = await _transactions.AddAsync(entity, ct);
+        ProcessedTransaction saved;
+        try
+        {
+            saved = await _transactions.AddAsync(entity, ct);
+        }
+        catch (DuplicateTransactionException ex)
+        {
+            // Colisão (teórica) do PublicId único -> 409 Conflict, sem exceção vazando à API.
+            _logger.LogWarning(ex,
+                "Colisão de identificador público ao persistir (Nsu={Nsu}, Merchant={MerchantId}).",
+                request.Nsu, request.MerchantId);
+            return Result<TransactionResponse>.Conflict();
+        }
 
         _logger.LogInformation(
-            "Transação processada: Id={Id}, Nsu={Nsu}, Merchant={MerchantId}, Original={Original}, Net={Net}, Antecipada={Anticipated}.",
-            saved.Id, saved.Nsu, saved.MerchantId, saved.OriginalValue, saved.NetValue, saved.IsAnticipated);
+            "Transação processada: Id={Id}, PublicId={PublicId}, Nsu={Nsu}, Merchant={MerchantId}, Original={Original}, Net={Net}, Antecipada={Anticipated}.",
+            saved.Id, saved.PublicId, saved.Nsu, saved.MerchantId, saved.OriginalValue, saved.NetValue, saved.IsAnticipated);
 
         return Result<TransactionResponse>.Success(saved.ToResponse());
     }

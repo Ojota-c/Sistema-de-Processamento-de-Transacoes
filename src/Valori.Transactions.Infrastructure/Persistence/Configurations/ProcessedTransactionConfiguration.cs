@@ -15,6 +15,12 @@ public sealed class ProcessedTransactionConfiguration : IEntityTypeConfiguration
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedOnAdd();
 
+        // PublicId: identificador público único (UUID) gerado pela aplicação.
+        builder.Property(x => x.PublicId)
+            .HasColumnType("uniqueidentifier")
+            .IsRequired();
+        builder.HasIndex(x => x.PublicId).IsUnique(); // espelha a UNIQUE do banco
+
         builder.Property(x => x.Nsu)
             .HasColumnType("varchar(50)")
             .IsRequired();

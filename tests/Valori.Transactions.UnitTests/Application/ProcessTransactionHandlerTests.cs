@@ -18,7 +18,7 @@ namespace Valori.Transactions.UnitTests.Application;
 public sealed class ProcessTransactionHandlerTests
 {
     private static ProcessTransactionHandler CreateHandler(
-        Merchant? merchant, decimal? fee, FakeProcessedTransactionRepository store) =>
+        Merchant? merchant, decimal? fee, IProcessedTransactionRepository store) =>
         new(
             new ProcessTransactionRequestValidator(),
             new FakeMerchantRepository(merchant),
@@ -78,6 +78,33 @@ public sealed class ProcessTransactionHandlerTests
         Assert.Single(store.Saved);
         Assert.Equal(DateTimeKind.Utc, store.Saved[0].ProcessedAt.Kind);
     }
+
+    [Fact(DisplayName = "PublicId (UUID) é gerado não-vazio e único entre transações distintas")]
+    public async Task Handle_GeraPublicIdNaoVazioEUnico()
+    {
+        var store = new FakeProcessedTransactionRepository();
+        var handler = CreateHandler(M001(), fee: 0.0230m, store);
+
+        Result<TransactionResponse> r1 = await handler.HandleAsync(Request(), CancellationToken.None);
+        Result<TransactionResponse> r2 = await handler.HandleAsync(Request(), CancellationToken.None);
+
+        Assert.NotEqual(Guid.Empty, r1.Value!.PublicId);
+        Assert.NotEqual(Guid.Empty, r2.Value!.PublicId);
+        Assert.NotEqual(r1.Value!.PublicId, r2.Value!.PublicId);
+        // O PublicId retornado é exatamente o que foi persistido.
+        Assert.Equal(r1.Value!.PublicId, store.Saved[0].PublicId);
+    }
+
+    [Fact(DisplayName = "Colisão de PublicId (repositório lança DuplicateTransactionException) -> Result.Conflict")]
+    public async Task Handle_ColisaoDePublicId_RetornaConflict()
+    {
+        var handler = CreateHandler(M001(), fee: 0.0230m, new ThrowingProcessedTransactionRepository());
+
+        Result<TransactionResponse> result = await handler.HandleAsync(Request(), CancellationToken.None);
+
+        Assert.Equal(ResultStatus.Conflict, result.Status);
+        Assert.False(result.IsSuccess);
+    }
 }
 
 // --- Fakes em memória (escritos à mão, sem biblioteca de mock) --------------
@@ -127,4 +154,14 @@ internal sealed class FakeProcessedTransactionRepository : IProcessedTransaction
 
         return Task.FromResult<IReadOnlyList<ProcessedTransaction>>(query.OrderBy(x => x.Id).ToList());
     }
+}
+
+// Repositório fake que simula a colisão de PublicId lançando a exceção da Application.
+internal sealed class ThrowingProcessedTransactionRepository : IProcessedTransactionRepository
+{
+    public Task<ProcessedTransaction> AddAsync(ProcessedTransaction transaction, CancellationToken ct) =>
+        throw new DuplicateTransactionException("Colisão simulada de PublicId.");
+
+    public Task<IReadOnlyList<ProcessedTransaction>> ListAsync(string? merchantId, string? nsu, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ProcessedTransaction>>(new List<ProcessedTransaction>());
 }

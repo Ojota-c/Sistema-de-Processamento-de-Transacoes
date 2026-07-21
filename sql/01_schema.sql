@@ -63,19 +63,23 @@ GO
    ProcessedTransactions - transacoes ja processadas (resultado persistido).
    OriginalValue/NetValue em centavos inteiros. FK -> Merchants(MerchantId).
    ProcessedAt: DEFAULT GETDATE() como fallback; app grava UtcNow (D8).
+   PublicId: identificador publico UNICO (UUID) gerado pelo servidor.
+   Nsu NAO e unico (varios NSUs por merchant sao normais) - a unicidade fica no PublicId.
    ---------------------------------------------------------------------------- */
 CREATE TABLE dbo.ProcessedTransactions (
-    Id            INT          IDENTITY(1,1) PRIMARY KEY,
-    Nsu           VARCHAR(50)  NOT NULL,
-    MerchantId    VARCHAR(50)  NOT NULL,
-    PaymentDate   DATETIME2    NOT NULL,
-    PaymentMethod VARCHAR(20)  NOT NULL,
-    Brand         VARCHAR(20)  NOT NULL,
-    OriginalValue INT          NOT NULL,
-    NetValue      INT          NOT NULL,
-    IsAnticipated BIT          NOT NULL,
-    ProcessedAt   DATETIME2    NOT NULL DEFAULT GETDATE(),
-    CONSTRAINT FK_ProcTrans_Merchant FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants(MerchantId)
+    Id            INT              IDENTITY(1,1) PRIMARY KEY,
+    PublicId      UNIQUEIDENTIFIER NOT NULL,
+    Nsu           VARCHAR(50)      NOT NULL,
+    MerchantId    VARCHAR(50)      NOT NULL,
+    PaymentDate   DATETIME2        NOT NULL,
+    PaymentMethod VARCHAR(20)      NOT NULL,
+    Brand         VARCHAR(20)      NOT NULL,
+    OriginalValue INT              NOT NULL,
+    NetValue      INT              NOT NULL,
+    IsAnticipated BIT              NOT NULL,
+    ProcessedAt   DATETIME2        NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ProcTrans_Merchant FOREIGN KEY (MerchantId) REFERENCES dbo.Merchants(MerchantId),
+    CONSTRAINT UQ_ProcessedTransactions_PublicId UNIQUE (PublicId)
 );
 GO
 

@@ -24,10 +24,12 @@ public sealed class TransactionsController : ControllerBase
     /// <response code="201">Transação processada e persistida.</response>
     /// <response code="400">Requisição inválida (falha de validação).</response>
     /// <response code="404">Merchant informado não existe.</response>
+    /// <response code="409">Conflito no identificador público único (UUID) da transação.</response>
     [HttpPost("process")]
     [ProducesResponseType(typeof(TransactionResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Process([FromBody] ProcessTransactionRequest request, CancellationToken ct)
     {
         Result<TransactionResponse> result = await _processHandler.HandleAsync(request, ct);
@@ -39,6 +41,15 @@ public sealed class TransactionsController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Merchant não encontrado.",
                 detail: $"Merchant '{request.MerchantId}' não encontrado.");
+        }
+
+        // Colisão (teórica) do identificador público único (UUID) -> 409 Conflict.
+        if (result.Status == ResultStatus.Conflict)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Conflito de identificador.",
+                detail: "Já existe uma transação com o identificador (UUID) informado.");
         }
 
         TransactionResponse response = result.Value!;

@@ -12,7 +12,13 @@ public sealed class ProcessedTransaction
     /// <summary>Chave primária técnica (identity no banco).</summary>
     public int Id { get; set; }
 
-    /// <summary>NSU — identificador da transação no adquirente.</summary>
+    /// <summary>
+    /// Identificador público único da transação (UUID), gerado pelo servidor.
+    /// É único no banco; o NSU, por sua vez, pode se repetir.
+    /// </summary>
+    public Guid PublicId { get; set; }
+
+    /// <summary>NSU — identificador da transação no adquirente (pode se repetir).</summary>
     public string Nsu { get; set; } = string.Empty;
 
     /// <summary>Estabelecimento dono da transação.</summary>
